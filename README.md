@@ -23,7 +23,7 @@ emitter LoadProfileByEmulator digdug arcade -f "NO_ROTATOR"
 
 This tells LEDSpicer which profile to load based on the currently selected ROM and emulator name.
 
-**Important:** The emulator name passed to LEDSpicer is the *configured emulator name* in Attract-Mode. If you named your emulator "Bob", then "bob" will be passed to LEDSpicer (uppercase is converted to lowercase). Use descriptive names like "arcade", "nes", "daphne", "mame", etc.
+**Important:** The emulator name passed to LEDSpicer is the *configured emulator name* in Attract-Mode. If you named your emulator "Bob", then "bob" will be passed to LEDSpicer (uppercase is converted to lowercase). ROM names keep their case, so a per-ROM profile lives in `profiles/nintendo 64/Star Fox 64.xml`. Use descriptive names like "arcade", "nes", "daphne", "mame", etc.
 
 ### Arcade Detection
 
@@ -35,15 +35,19 @@ The plugin automatically detects arcade-type systems by matching emulator names 
 
 ### Joystick Default Position
 
-Sets the restrictor mode while navigating Attract-Mode.
+Sets the restrictor mode while navigating Attract-Mode. It is applied at startup, after every game and when the plugin options change.
 
 Options: `4-way`, `8-way`, `Analog`, `None`, `Vertical 2-way`
+
+`None` is meant for cabinets without restrictors: the plugin never resets them, so with restrictors installed they stay in the last game's mode.
 
 ### Joystick System Position
 
 Sets the restrictor mode when exiting Attract-Mode (returning to the system).
 
 Options: `4-way`, `8-way`, `Analog`, `None`, `Vertical 2-way`
+
+`None` is meant for cabinets without restrictors.
 
 ### Interaction Type
 
@@ -53,7 +57,7 @@ Determines how LED profiles change during navigation:
 |---------|----------|
 | None | No profile changes occur during navigation |
 | Rom | Profile changes based on the currently selected ROM |
-| Emulator | Profile changes based on the selected system/emulator |
+| Emulator | Loads `system_` followed by the lowercased display name, for example display "Favorites" loads `system_favorites` |
 
 ### Allow Animations on Navigation
 

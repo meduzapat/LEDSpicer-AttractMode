@@ -2,35 +2,33 @@
  * Attract-Mode Frontend -  LEDSpicer launcher
  * 
  * By Patricio Rossi
- * Based on the Plugin by mahuti https://github.com/meduzapat/LEDSpicer-AttractMode
+ * Based on the Plugin by mahuti
  *
  * requires LEDSpicer to be installed and configured to use.
  *
  */
 
-fe.load_module("helpers")
-
 /***********************
  * Plugin User Options *
  ***********************/
-class UserConfig </ help="This plugin: 1. Changes light profiles while navigating AM based on the currently shown rom. 2. Changes light and joystick profiles when a rom is launched. FOR ARCADE SYSTEMS: Emulator System Name must include one of the following, arcade, mame, neo geo, neogeo, fba, final burn, or daphne. FOR CONSOLES: Emulator System Name must match the LEDSPicer profile name (for instance a system named \"Nintendo Entertainment System\" will launch the \"Nintendo Entertainment System.xml\" profile ) " /> {
+class UserConfig </ help="This plugin: 1. Changes light profiles while navigating AM based on the currently shown rom. 2. Changes light and joystick profiles when a rom is launched. FOR ARCADE SYSTEMS: the Emulator Name must include one of the following, arcade, mame, neo geo, neogeo, fba, final burn, or daphne. FOR CONSOLES: the lowercased Emulator Name must match the LEDSpicer profile name (for instance an emulator named \"Nintendo Entertainment System\" will launch the \"nintendo entertainment system.xml\" profile). ROM names keep their case: \"nintendo 64/Star Fox 64.xml\"." /> {
 	</ label = "Joystick Default Position",
 		options="4-way,8-way,Analog,None,Vertical 2-way"
-		help="If using dynamic joysticks, you can set a default joystick mode to use while in AttractMode. Your joystick must support the selected mode, or the closest mode will be used instead.",
+		help="If using dynamic joysticks, you can set a default joystick mode to use while in AttractMode. Your joystick must support the selected mode, or the closest mode will be used instead. Choose None only when no restrictor is installed: the plugin never resets it.",
 		order=0
 	/>
 	default_rotation = "4-way"
 
 	</ label = "Joystick System Position",
 		options="4-way,8-way,Analog,None,Vertical 2-way"
-		help="If using dynamic joysticks, you can set the joystick mode to use when leaving AttractMode. Your joystick must support the selected mode, or the closest mode will be used instead.",
+		help="If using dynamic joysticks, you can set the joystick mode to use when leaving AttractMode. Your joystick must support the selected mode, or the closest mode will be used instead. Choose None only when no restrictor is installed.",
 		order=1
 	/>
 	system_rotation = "Analog"
 
 	</ label="Interaction Type",
 		options="Rom,Emulator,None",
-		help="Rom will display the current ROM controllers, Emulator will load a profile for the current emulator system ex: system_arcade, None will keep the default profile.",
+		help="Rom will display the current ROM controllers, Emulator will load the profile system_ followed by the lowercased display name, ex: display \"Favorites\" loads system_favorites, None will keep the default profile.",
 		order=2
 	/>
 	display_selected = "Rom"
@@ -54,20 +52,20 @@ class LEDSpicer {
 	config           = null
 	default_rotation = ""
 	system_rotation  = ""
-	display_selected = true
 	display          = ""
 	type             = ""
 	currentRom       = ""
 	allow_animations = false
 	screensaver      = ""
+	inSaver          = false // Running in the screen saver VM with a saver profile: navigation is not the user.
 	debug            = false // Set to true for debugging only.
 
 	constructor() {
 		config           = fe.get_config()
-		display_selected = config["display_selected"] != "None"
 		display          = config["display_selected"]
 		allow_animations = config["allow_animations"] == "Yes"
 		screensaver      = config["screensaver"]
+		inSaver          = ScreenSaverActive && screensaver != ""
 		default_rotation = extractMode(config["default_rotation"])
 		system_rotation  = extractMode(config["system_rotation"])
 		fe.add_transition_callback(this, "loadgame")
@@ -89,6 +87,19 @@ class LEDSpicer {
 	}
 
 	/**
+	 * Quotes a value for the shell, names come from the user and may hold spaces, quotes or $.
+	 * @param value the string to quote.
+	 * @return string
+	 */
+	function quote(value) {
+		local quoted = "'"
+		foreach (c in value) {
+			quoted += c == '\'' ? "'\\''" : c.tochar()
+		}
+		return quoted + "'"
+	}
+
+	/**
 	 * Launches the game profile.
 	 * @return null
 	 */
@@ -96,14 +107,14 @@ class LEDSpicer {
 		if (debug) {
 			print("Loading \"" + currentRom + "\"\nEmulator is " + type + "\n")
 		}
-		system("emitter LoadProfileByEmulator \"" + currentRom + "\" " + type + " > /dev/null 2>&1")
+		system("emitter LoadProfileByEmulator " + quote(currentRom) + " " + quote(type) + " > /dev/null 2>&1")
 	}
 
 	function select() {
 		currentRom = fe.game_info(Info.Name)
 		type       = fe.game_info(Info.Emulator).tolower()
 		// Check for arcade-type systems.
-		if (regexp("f(?:inal burn|ba)|neo ?geo|(?:daphn|mam)e|arcade").match(type)) {
+		if (regexp("f(?:inal burn|ba)|neo ?geo|(?:daphn|mam)e|arcade").search(type)) {
 			type = "arcade"
 		}
 
@@ -120,7 +131,7 @@ class LEDSpicer {
 		if (debug) {
 			print("Selecting \"" + currentRom + "\"\nEmulator is " + type + "\n\"Flags: " + flags + "\n")
 		}
-		system("emitter LoadProfileByEmulator \"" + currentRom + "\" " + type + " " + flags + " > /dev/null 2>&1")
+		system("emitter LoadProfileByEmulator " + quote(currentRom) + " " + quote(type) + " " + flags + " > /dev/null 2>&1")
 	}
 
 	function change() {
@@ -128,12 +139,12 @@ class LEDSpicer {
 			return
 		}
 		
-		local currentDisplay = fe.displays[fe.list.display_index].name
+		local currentDisplay = fe.displays[fe.list.display_index].name.tolower()
 
 		if (debug) {
 			print("Changing to system \"" + currentDisplay + "\"\n")
 		}
-		system("emitter LoadProfile \"system_" + currentDisplay + "\" -f \"NO_TRANSITIONS|REPLACE\" > /dev/null 2>&1")
+		system("emitter LoadProfile " + quote("system_" + currentDisplay) + " -f \"NO_TRANSITIONS|REPLACE\" > /dev/null 2>&1")
 	}
 
 	/**
@@ -141,30 +152,38 @@ class LEDSpicer {
 	 * 
 	 * Clears last profile and returns to the previous profile.
 	 * @param rotate rotate hardware.
-	 * @param wheel reset back to wheel.
 	 * @return null
 	 */
 	function reset(rotate) {
 		if (debug) {
-			print("Reseting\n" + (rotate ? "Rotating to: " + default_rotation + "\n": "") + "\n")
+			print("Reseting\n")
 		}
 		system("emitter FinishLastProfile -f \"NO_TRANSITIONS\" > /dev/null 2>&1")
-		if (rotate && default_rotation != "None") {
-			system("rotator -r " + default_rotation + " > /dev/null 2>&1")
+		if (rotate) {
+			rotateDefault()
 		}
 	}
 
 	/**
-	 * When AT starts, Rotate to default and load current game profile.
+	 * Terminates the game profile and rotates back to default.
 	 */
-	function startup() {
+	function gameEnded() {
+		fe.nv.rawdelete("ledspicer_game")
+		reset(true)
+	}
+
+	/**
+	 * Rotates to the default position.
+	 * The applied position is kept in fe.nv, which survives layout reloads, to detect option changes.
+	 */
+	function rotateDefault() {
 		if (debug) {
-			print("Starting\nRotating to: " + default_rotation + "\n")
+			print("Rotating to: " + default_rotation + "\n")
 		}
+		fe.nv["ledspicer_rotation"] <- default_rotation
 		if (default_rotation != "None") {
 			system("rotator -r " + default_rotation + " > /dev/null 2>&1")
 		}
-		select()
 	}
 
 	/**
@@ -196,21 +215,34 @@ class LEDSpicer {
 			// Launch game.
 			case Transition.ToGame:
 				launch()
+				// DRM builds send no FromGame, they reload the layout after the game; fe.nv survives the reload.
+				fe.nv["ledspicer_game"] <- true
 				break
 			// Game selected.
 			case Transition.FromOldSelection:
-				select()
+				if (!inSaver) {
+					select()
+				}
 				break
 			// Game ended.
 			case Transition.FromGame:
-				reset(true)
+				gameEnded()
 				select()
 				break
 			case Transition.StartLayout:
 				switch (var) {
 				// Starting up.
 				case FromTo.Frontend:
-					startup()
+					rotateDefault()
+					break
+				// Layout reloaded, the options may have changed (missing when the plugin was just enabled).
+				case FromTo.NoValue:
+					if (fe.nv.rawin("ledspicer_game")) {
+						gameEnded()
+					}
+					if (!fe.nv.rawin("ledspicer_rotation") || fe.nv["ledspicer_rotation"] != default_rotation) {
+						rotateDefault()
+					}
 					break
 				// Screen saver ended.
 				case FromTo.ScreenSaver:
@@ -219,7 +251,6 @@ class LEDSpicer {
 							print("End screensaver\n")
 						}
 						reset(false)
-						select()
 					}
 					break
 				}
@@ -236,18 +267,25 @@ class LEDSpicer {
 						if (debug) {
 							print("Screensaver " + screensaver + "\n")
 						}
-						system("emitter LoadProfile \"" + screensaver + "\" -f \"NO_INPUTS\" > /dev/null 2>&1")
+						system("emitter LoadProfile " + quote(screensaver) + " -f \"NO_INPUTS\" > /dev/null 2>&1")
 					}
 					break
 				}
 				break
 			case Transition.ToNewList:
-				reset(false)
+				// select() and change() REPLACE the top profile, a reset here would flash the default.
+				if (inSaver) {
+					break
+				}
 				select()
 				change()
+				// Changing the options reloads the layout, a profile from the previous mode stays on top.
+				if (display == "None") {
+					reset(false)
+				}
 				break
 		}
-		// No refersh needed.
+		// No refresh needed.
 		return false
 	}
 }
